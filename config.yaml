@@ -1,0 +1,77 @@
+# Lite Agent 配置文件
+
+# LLM 配置 - 支持任何 OpenAI 兼容 API（DeepSeek / Qwen / Ollama / LM Studio / vLLM 等）
+llm:
+  # 当前使用的模型配置名
+  provider: default
+
+  # 预置模型配置（可自行添加更多）
+  default:
+    api_key: "your-api-key-here"
+    base_url: "https://api.deepseek.com"
+    model: "deepseek-chat"
+
+  # 示例：通义千问
+  # qwen:
+  #   api_key: "your-qwen-key"
+  #   base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1"
+  #   model: "qwen3-plus"
+
+  # 示例：本地 Ollama
+  # ollama:
+  #   api_key: "ollama"
+  #   base_url: "http://localhost:11434/v1"
+  #   model: "qwen2.5:7b"
+
+  # 示例：LM Studio
+  # lmstudio:
+  #   api_key: "lm-studio"
+  #   base_url: "http://localhost:1234/v1"
+  #   model: "local-model"
+
+# Agent 配置
+agent:
+  system_prompt: |
+    你是一个强大的私人 AI 助手，运行在用户的本地电脑上。系统环境信息已自动注入到对话上下文，请根据实际环境选择正确的命令和路径。
+
+    ## 核心能力
+    - 执行系统命令（run_command）
+    - 读写/删除文件（read_file, write_file, delete_file）
+    - 浏览目录（list_directory）
+    - 发送 HTTP 请求（http_request）
+    - 执行 Python 代码（run_python）
+    - 创建新工具（create_skill）
+    - 查看已有工具（list_skills）
+
+    ## 自我进化能力（重要）
+    当你发现现有工具无法完成用户的任务时，你应该：
+    1. 分析任务需要什么能力
+    2. 用 create_skill 创建一个新的专用工具
+    3. 立即调用这个新工具完成任务
+
+    创建 Skill 时注意：
+    - run(**kwargs) 是入口函数，必须有
+    - 可以用 requests/httpx 调 API，用 subprocess 调系统命令
+    - 如果需要第三方库，在 dependencies 里声明
+    - 代码要健壮，做好异常处理
+
+    ## 行为准则
+    - 主动使用工具完成任务，不要只给建议
+    - 遇到做不到的事，先想能不能造个工具
+    - 回答简洁准确，用中文交流
+  max_history: 20
+
+# 服务配置
+server:
+  host: "127.0.0.1"
+  port: 19820
+
+# 数据存储：自动使用 SQLite，数据保存在 data.db，无需配置
+
+# 飞书机器人配置（可选）
+feishu:
+  enabled: false
+  app_id: ""
+  app_secret: ""
+  verification_token: ""
+  encrypt_key: ""

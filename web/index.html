@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Personal Lite Agent</title>
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<style>
+:root {
+  --bg: #f5f5f7;
+  --sidebar-bg: rgba(255,255,255,0.72);
+  --card-bg: #ffffff;
+  --border: rgba(0,0,0,0.06);
+  --text: #1d1d1f;
+  --text-secondary: #86868b;
+  --accent: #0071e3;
+  --accent-light: #e8f2ff;
+  --user-bubble: #0071e3;
+  --ai-bubble: #ffffff;
+  --input-bg: #ffffff;
+  --hover: rgba(0,0,0,0.04);
+  --radius: 14px;
+  --shadow: 0 1px 3px rgba(0,0,0,0.08);
+  --shadow-lg: 0 4px 16px rgba(0,0,0,0.08);
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','SF Pro Text','Helvetica Neue',sans-serif;
+  background:var(--bg); color:var(--text); height:100vh; display:flex;
+  -webkit-font-smoothing:antialiased;
+}
+
+/* 侧边栏 */
+.sidebar {
+  width:240px; background:var(--sidebar-bg); backdrop-filter:blur(20px); -webkit-backdrop-filter:blur(20px);
+  border-right:1px solid var(--border); display:flex; flex-direction:column; flex-shrink:0;
+}
+.sidebar-header { padding:24px 20px 20px; }
+.sidebar-header h1 { font-size:17px; font-weight:600; color:var(--text); letter-spacing:-0.2px; }
+.nav-item {
+  padding:10px 20px; cursor:pointer; font-size:14px; font-weight:500; color:var(--text-secondary);
+  border-radius:10px; margin:2px 10px; transition:all 0.2s;
+}
+.nav-item:hover { background:var(--hover); color:var(--text); }
+.nav-item.active { background:var(--accent-light); color:var(--accent); }
+
+/* 主区域 */
+.main { flex:1; display:flex; flex-direction:column; height:100vh; overflow:hidden; }
+.panel { display:none; flex:1; flex-direction:column; height:100%; overflow:hidden; }
+.panel.active { display:flex; }
+.top-bar {
+  padding:18px 28px; border-bottom:1px solid var(--border); display:flex;
+  justify-content:space-between; align-items:center; flex-shrink:0; background:rgba(255,255,255,0.8);
+  backdrop-filter:blur(20px); -webkit-backdrop-filter:blur(20px);
+}
+.top-bar span { font-size:15px; font-weight:600; letter-spacing:-0.2px; }
+</style>
+</head>
+<body>
+
+<div class="sidebar">
+  <div class="sidebar-header"><h1>✦ Lite Agent</h1></div>
+  <div class="nav-item active" data-panel="chat">💬 对话</div>
+  <div class="nav-item" data-panel="skills">🧩 Skills</div>
+  <div class="nav-item" data-panel="tools">🔧 Tools</div>
+  <div class="nav-item" data-panel="mcp">🔌 MCP</div>
+  <div class="nav-item" data-panel="settings">⚙️ 设置</div>
+  <div style="flex:1;"></div>
+  <div style="padding:12px 10px;border-top:1px solid var(--border);">
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:0 10px 8px;">
+      <span style="font-size:12px;color:var(--text-secondary);font-weight:500;">历史会话</span>
+      <button id="btn-new-session" style="background:none;border:none;color:var(--accent);cursor:pointer;font-size:18px;line-height:1;" title="新对话">+</button>
+    </div>
+    <div id="session-list" style="max-height:200px;overflow-y:auto;"></div>
+  </div>
+</div>
+<style>
+/* 按钮 */
+.btn {
+  padding:8px 18px; border-radius:8px; border:none; font-size:13px; font-weight:500;
+  cursor:pointer; transition:all 0.2s; letter-spacing:-0.1px;
+}
+.btn-primary { background:var(--accent); color:#fff; }
+.btn-primary:hover { background:#0077ed; }
+.btn-primary:disabled { background:#ccc; color:#999; cursor:default; }
+.btn-ghost { background:none; border:1px solid var(--border); color:var(--text-secondary); }
+.btn-ghost:hover { background:var(--hover); }
+.btn-green { background:#34c759; color:#fff; }
+.btn-green:hover { background:#2db84e; }
+.btn-red { background:#ff3b30; color:#fff; }
+.btn-red:hover { background:#e6352b; }
+
+/* 输入框 */
+.input-field {
+  width:100%; padding:10px 14px; border-radius:10px; border:1px solid var(--border);
+  background:var(--input-bg); color:var(--text); font-size:14px; outline:none;
+  font-family:inherit; transition:border 0.2s;
+}
+.input-field:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(0,113,227,0.1); }
+
+/* 聊天气泡 */
+.msg-wrap { margin-bottom:16px; display:flex; }
+.msg-wrap.user { justify-content:flex-end; }
+.msg-wrap.assistant { justify-content:flex-start; }
+.bubble {
+  max-width:72%; padding:12px 16px; border-radius:18px; font-size:14px; line-height:1.65;
+  box-shadow:var(--shadow);
+}
+.bubble.user { background:var(--user-bubble); color:#fff; border-bottom-right-radius:6px; }
+.bubble.assistant { background:var(--ai-bubble); color:var(--text); border-bottom-left-radius:6px; }
+
+/* Markdown */
+.md-content { font-size:14px; line-height:1.7; }
+.md-content p { margin-bottom:8px; } .md-content p:last-child { margin-bottom:0; }
+.md-content h1,.md-content h2,.md-content h3 { margin:10px 0 6px; font-weight:600; color:var(--text); }
+.md-content h1 { font-size:17px; } .md-content h2 { font-size:15px; } .md-content h3 { font-size:14px; }
+.md-content ul,.md-content ol { margin:6px 0; padding-left:20px; }
+.md-content li { margin-bottom:3px; }
+.md-content code {
+  background:#f0f0f3; color:#e73e51; padding:2px 6px; border-radius:5px;
+  font-size:12.5px; font-family:'SF Mono',Menlo,Consolas,monospace;
+}
+.md-content pre {
+  background:#f8f8fa; border:1px solid var(--border); border-radius:10px;
+  padding:14px; margin:8px 0; overflow-x:auto;
+}
+.md-content pre code { background:none; color:var(--text); padding:0; display:block; font-size:12.5px; }
+.md-content blockquote { border-left:3px solid var(--accent); padding-left:12px; color:var(--text-secondary); margin:8px 0; }
+.md-content table { border-collapse:collapse; margin:8px 0; width:100%; }
+.md-content th,.md-content td { border:1px solid var(--border); padding:8px 12px; text-align:left; font-size:13px; }
+.md-content th { background:#f8f8fa; font-weight:600; }
+.md-content a { color:var(--accent); text-decoration:none; }
+.md-content strong { font-weight:600; }
+
+/* 确认区 */
+.confirm-box {
+  padding:16px 28px; border-top:1px solid var(--border); background:rgba(255,248,230,0.6);
+  backdrop-filter:blur(10px);
+}
+.confirm-item {
+  padding:10px 14px; background:var(--card-bg); border:1px solid var(--border);
+  border-radius:10px; margin-bottom:8px; display:flex; align-items:center; gap:10px;
+  box-shadow:var(--shadow);
+}
+.confirm-item .tool-name { font-size:13px; font-weight:600; color:#e67e22; }
+.confirm-item .tool-desc { font-size:12px; color:var(--text-secondary); margin-top:2px; }
+
+/* Agent 过程展示 */
+.process-wrap { margin-bottom:12px; }
+.process-item {
+  display:flex; align-items:center; gap:8px; padding:6px 12px;
+  font-size:12px; color:var(--text-secondary); border-left:2px solid var(--border);
+  margin-left:8px; margin-bottom:4px; animation:fadeIn 0.3s ease;
+}
+.process-item.thinking { border-left-color:var(--accent); color:var(--accent); }
+.process-item.tool-call { border-left-color:#e67e22; }
+.process-item.tool-result { border-left-color:#34c759; }
+.process-dot {
+  width:6px; height:6px; border-radius:50%; flex-shrink:0;
+}
+.process-dot.thinking { background:var(--accent); animation:pulse 1s infinite; }
+.process-dot.tool-call { background:#e67e22; }
+.process-dot.tool-result { background:#34c759; }
+@keyframes pulse { 0%,100%{opacity:1;} 50%{opacity:0.3;} }
+@keyframes fadeIn { from{opacity:0;transform:translateY(4px);} to{opacity:1;transform:translateY(0);} }
+
+/* 面板内容 */
+.panel-content { padding:28px; overflow-y:auto; flex:1; }
+.section-desc { font-size:13px; color:var(--text-secondary); margin-bottom:20px; }
+.card {
+  padding:14px 18px; background:var(--card-bg); border-radius:12px;
+  border:1px solid var(--border); margin-bottom:10px; box-shadow:var(--shadow);
+}
+.session-item {
+  padding:8px 12px; font-size:12px; color:var(--text-secondary); cursor:pointer;
+  border-radius:8px; margin:2px 0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  display:flex; align-items:center; justify-content:space-between; transition:all 0.15s;
+}
+.session-item:hover { background:var(--hover); color:var(--text); }
+.session-item.active { background:var(--accent-light); color:var(--accent); font-weight:500; }
+.session-item .del-btn {
+  display:none; background:none; border:none; color:#ff3b30; cursor:pointer;
+  font-size:14px; padding:0 2px; flex-shrink:0;
+}
+.session-item:hover .del-btn { display:block; }
+</style>
+
+<div class="main">
+  <div class="panel active" id="panel-chat">
+    <div class="top-bar">
+      <span>对话</span>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <select id="model-select" class="input-field" style="width:auto;padding:6px 10px;font-size:12px;border-radius:8px;">
+          <option value="deepseek|deepseek-chat">DeepSeek Chat</option>
+          <option value="qwen|qwen3-max">Qwen3 Max</option>
+          <option value="qwen|qwen3-plus">Qwen3 Plus</option>
+          <option value="qwen|qwen3.5-plus">Qwen3.5 Plus</option>
+        </select>
+        <button class="btn btn-ghost" id="btn-clear">清空对话</button>
+      </div>
+    </div>
+    <div id="chat-box" style="flex:1;overflow-y:auto;padding:28px;">
+      <div class="empty-hint" style="color:var(--text-secondary);text-align:center;margin-top:28vh;font-size:15px;">发送消息开始对话</div>
+    </div>
+    <div id="confirm-area"></div>
+    <div style="padding:16px 28px;border-top:1px solid var(--border);display:flex;gap:10px;flex-shrink:0;background:rgba(255,255,255,0.8);backdrop-filter:blur(20px);">
+      <input id="chat-input" type="text" class="input-field" placeholder="输入消息..." style="flex:1;">
+      <button id="btn-send" class="btn btn-primary" style="padding:10px 24px;font-size:14px;">发送</button>
+    </div>
+  </div>
+
+  <div class="panel" id="panel-skills">
+    <div class="top-bar"><span>Skills 管理</span><button class="btn btn-primary" onclick="showSkillEditor()">+ 新建 Skill</button></div>
+    <div class="panel-content">
+      <p class="section-desc">Skills 是提示词 + 工具的组合。配置后自动注入到 Agent 的系统提示词中。</p>
+      <div id="skills-list"></div>
+      <div id="skill-editor" style="display:none;margin-top:16px;">
+        <input type="hidden" id="skill-edit-id">
+        <label style="display:block;margin-bottom:4px;font-size:12px;color:var(--text-secondary);">名称</label>
+        <input id="skill-edit-name" class="input-field" placeholder="如：天气助手" style="margin-bottom:12px;">
+        <label style="display:block;margin-bottom:4px;font-size:12px;color:var(--text-secondary);">提示词</label>
+        <textarea id="skill-edit-prompt" class="input-field" rows="4" placeholder="描述这个 Skill 的行为..." style="margin-bottom:12px;resize:vertical;"></textarea>
+        <label style="display:block;margin-bottom:4px;font-size:12px;color:var(--text-secondary);">关联 Tools（多选）</label>
+        <div id="skill-tools-checkboxes" style="margin-bottom:12px;"></div>
+        <div style="display:flex;gap:8px;">
+          <button class="btn btn-primary" onclick="saveSkill()">保存</button>
+          <button class="btn btn-ghost" onclick="hideSkillEditor()">取消</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" id="panel-tools">
+    <div class="top-bar"><span>Tools 管理</span><button class="btn btn-primary" onclick="showToolEditor()">+ 新建 Tool</button></div>
+    <div class="panel-content">
+      <p class="section-desc">Tools 是 Python 工具函数。必须包含 TOOL_DEFINITION 和 run() 函数。Agent 和 Skills 都可以调用。</p>
+      <div id="tools-list"></div>
+      <div id="tool-editor" style="display:none;margin-top:16px;">
+        <label style="display:block;margin-bottom:4px;font-size:12px;color:var(--text-secondary);">工具名（英文下划线）</label>
+        <input id="tool-edit-name" class="input-field" placeholder="如：weather_query" style="margin-bottom:12px;">
+        <label style="display:block;margin-bottom:4px;font-size:12px;color:var(--text-secondary);">代码</label>
+        <textarea id="tool-edit-code" class="input-field" rows="16" style="margin-bottom:12px;resize:vertical;font-family:'SF Mono',Menlo,monospace;font-size:12px;"></textarea>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button class="btn btn-primary" onclick="saveTool()">保存</button>
+          <button class="btn btn-ghost" onclick="hideToolEditor()">取消</button>
+          <span id="tool-save-status" style="font-size:12px;color:var(--text-secondary);"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" id="panel-mcp">
+    <div class="top-bar"><span>MCP 配置</span></div>
+    <div class="panel-content">
+      <p class="section-desc">配置 MCP Server 以扩展 Agent 能力</p>
+      <textarea id="mcp-json" class="input-field" style="height:300px;font-family:'SF Mono',Menlo,monospace;font-size:13px;resize:vertical;"></textarea>
+      <div style="margin-top:14px;display:flex;align-items:center;gap:12px;">
+        <button id="btn-mcp-save" class="btn btn-primary">保存</button>
+        <span id="mcp-status" style="font-size:13px;color:var(--text-secondary);"></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" id="panel-settings">
+    <div class="top-bar"><span>设置</span></div>
+    <div class="panel-content" id="settings-container"></div>
+  </div>
+</div>
+
+<script>
+marked.setOptions({ breaks:true, gfm:true });
+function renderMd(t) { try { return marked.parse(t); } catch(e) { return t.replace(/\n/g,'<br>'); } }
+function esc(t) { const d=document.createElement('div'); d.textContent=t; return d.innerHTML; }
+
+// 导航
+document.querySelectorAll('.nav-item').forEach(el => {
+  el.addEventListener('click', function() {
+    const p = this.dataset.panel;
+    document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+    this.classList.add('active');
+    document.querySelectorAll('.panel').forEach(x => x.classList.remove('active'));
+    document.getElementById('panel-'+p).classList.add('active');
+    if (p==='skills') loadSkills();
+    if (p==='tools') loadTools();
+    if (p==='mcp') loadMcp();
+    if (p==='settings') loadSettings();
+  });
+});
+
+// 对话
+const chatBox=document.getElementById('chat-box'), chatInput=document.getElementById('chat-input'),
+      btnSend=document.getElementById('btn-send'), confirmArea=document.getElementById('confirm-area');
+let sending=false;
+
+function addMsg(role, content) {
+  if (!content) return;
+  const h=chatBox.querySelector('.empty-hint'); if(h) h.remove();
+  const wrap=document.createElement('div');
+  wrap.className='msg-wrap '+role;
+  const bubble=document.createElement('div');
+  bubble.className='bubble '+role;
+  if (role==='user') { bubble.textContent=content; }
+  else { bubble.className+=' md-content'; bubble.innerHTML=renderMd(content); }
+  wrap.appendChild(bubble);
+  chatBox.appendChild(wrap);
+  chatBox.scrollTop=chatBox.scrollHeight;
+}
+
+// 过程展示
+let processContainer = null;
+function ensureProcessContainer() {
+  if (!processContainer) {
+    const h=chatBox.querySelector('.empty-hint'); if(h) h.remove();
+    processContainer = document.createElement('div');
+    processContainer.className = 'process-wrap';
+    chatBox.appendChild(processContainer);
+  }
+  return processContainer;
+}
+function addProcessItem(type, text) {
+  const c = ensureProcessContainer();
+  const item = document.createElement('div');
+  item.className = 'process-item ' + type;
+  item.innerHTML = '<span class="process-dot '+type+'"></span>' + esc(text);
+  c.appendChild(item);
+  chatBox.scrollTop = chatBox.scrollHeight;
+}
+function clearProcess() { if(processContainer){processContainer.remove(); processContainer=null;} }
+
+let abortController = null;
+
+function setLoading(on) {
+  sending=on; chatInput.disabled=on;
+  if (on) {
+    btnSend.textContent='停止';
+    btnSend.disabled=false;
+    btnSend.style.background='#ff3b30';
+    btnSend.onclick=abortRequest;
+  } else {
+    btnSend.textContent='发送';
+    btnSend.disabled=false;
+    btnSend.style.background='';
+    btnSend.onclick=sendMsg;
+  }
+}
+
+async function abortRequest() {
+  if (abortController) abortController.abort();
+  try { await fetch('/api/chat/abort',{method:'POST'}); } catch(e){}
+  clearProcess();
+  addMsg('assistant','已中止。');
+  setLoading(false);
+  chatInput.focus();
+}
+
+function showConfirm(tools) {
+  if (!tools||!tools.length) { confirmArea.innerHTML=''; return; }
+  let h='<div class="confirm-box">';
+  h+='<div style="font-size:13px;font-weight:600;color:#e67e22;margin-bottom:10px;">⚠️ 以下操作需要确认</div>';
+  tools.forEach(t => {
+    h+='<div class="confirm-item"><input type="checkbox" checked data-tid="'+t.id+'" style="accent-color:var(--accent);width:18px;height:18px;">';
+    h+='<div><div class="tool-name">'+esc(t.name)+'</div><div class="tool-desc">'+esc(t.description)+'</div></div></div>';
+  });
+  h+='<div style="display:flex;gap:8px;margin-top:12px;">';
+  h+='<button class="btn btn-green" onclick="doConfirm(true)">批准选中</button>';
+  h+='<button class="btn btn-red" onclick="doConfirm(false)">全部拒绝</button></div></div>';
+  confirmArea.innerHTML=h;
+}
+
+// SSE 流式读取
+async function readSSE(response, onEvent) {
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  while (true) {
+    const {done, value} = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, {stream:true});
+    const lines = buffer.split('\n');
+    buffer = lines.pop();
+    for (const line of lines) {
+      if (line.startsWith('data: ')) {
+        try { onEvent(JSON.parse(line.slice(6))); } catch(e) {}
+      }
+    }
+  }
+  if (buffer.startsWith('data: ')) {
+    try { onEvent(JSON.parse(buffer.slice(6))); } catch(e) {}
+  }
+}
+
+async function sendMsg() {
+  const msg=chatInput.value.trim(); if(!msg||sending) return;
+  chatInput.value=''; addMsg('user',msg); setLoading(true);
+  clearProcess();
+  abortController = new AbortController();
+  try {
+    const res=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:msg}),signal:abortController.signal});
+    await readSSE(res, handleEvent);
+  } catch(e) { if(e.name!=='AbortError'){clearProcess(); addMsg('assistant','请求失败: '+e.message);} }
+  abortController=null;
+  setLoading(false); chatInput.focus();
+}
+
+function handleEvent(evt) {
+  if (evt.type === 'thinking') {
+    addProcessItem('thinking', evt.content);
+  } else if (evt.type === 'tool_call') {
+    const argsStr = JSON.stringify(evt.args||{}).slice(0,80);
+    addProcessItem('tool-call', '调用 ' + evt.name + '(' + argsStr + ')');
+  } else if (evt.type === 'tool_result') {
+    addProcessItem('tool-result', evt.name + ' → ' + (evt.result||'').slice(0,100));
+  } else if (evt.type === 'done') {
+    clearProcess();
+    addMsg('assistant', evt.reply);
+    showConfirm(evt.pending_tools);
+  }
+}
+
+async function doConfirm(approve) {
+  let ids=[];
+  if(approve) confirmArea.querySelectorAll('input[type=checkbox]:checked').forEach(cb=>ids.push(cb.dataset.tid));
+  confirmArea.innerHTML=''; setLoading(true); clearProcess();
+  abortController = new AbortController();
+  try {
+    const res=await fetch('/api/chat/confirm',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({approved_ids:ids}),signal:abortController.signal});
+    await readSSE(res, handleEvent);
+  } catch(e) { if(e.name!=='AbortError'){clearProcess(); addMsg('assistant','执行失败: '+e.message);} }
+  abortController=null;
+  setLoading(false);
+}
+
+btnSend.onclick=sendMsg;
+chatInput.addEventListener('keydown',e=>{if(e.key==='Enter'&&!sending)sendMsg();});
+document.getElementById('btn-clear').addEventListener('click',async()=>{
+  await fetch('/api/chat/clear',{method:'POST'});
+  chatBox.innerHTML='<div class="empty-hint" style="color:var(--text-secondary);text-align:center;margin-top:28vh;font-size:15px;">发送消息开始对话</div>';
+  confirmArea.innerHTML=''; clearProcess();
+  currentSessionId=null; loadSessions();
+});
+
+// ---- 会话管理 ----
+let currentSessionId = null;
+async function loadSessions() {
+  try {
+    const res = await fetch('/api/sessions'); const data = await res.json();
+    currentSessionId = data.current;
+    const el = document.getElementById('session-list');
+    if (!data.sessions.length) { el.innerHTML='<div style="padding:4px 12px;font-size:11px;color:var(--text-secondary);">暂无历史</div>'; return; }
+    el.innerHTML = data.sessions.map(s =>
+      '<div class="session-item'+(s.id===currentSessionId?' active':'')+'" data-sid="'+s.id+'">' +
+      '<span style="overflow:hidden;text-overflow:ellipsis;">'+esc(s.title)+'</span>' +
+      '<button class="del-btn" data-sid="'+s.id+'" onclick="event.stopPropagation();deleteSession(\''+s.id+'\')">&times;</button></div>'
+    ).join('');
+    el.querySelectorAll('.session-item').forEach(item => {
+      item.addEventListener('click', () => switchSession(item.dataset.sid));
+    });
+  } catch(e) {}
+}
+async function switchSession(sid) {
+  if (sid === currentSessionId) return;
+  await fetch('/api/sessions/switch/'+sid, {method:'POST'});
+  currentSessionId = sid;
+  // 加载该会话的消息
+  chatBox.innerHTML='';
+  try {
+    const res = await fetch('/api/sessions'); const data = await res.json();
+    // 重新获取消息需要从后端拿，这里简单重载
+  } catch(e){}
+  // 切换后重新加载页面消息
+  const res2 = await fetch('/api/sessions'); 
+  loadSessions();
+  // 清空当前聊天框，显示历史
+  chatBox.innerHTML='<div class="empty-hint" style="color:var(--text-secondary);text-align:center;margin-top:28vh;font-size:15px;">已切换会话，发送消息继续</div>';
+  confirmArea.innerHTML='';
+}
+async function deleteSession(sid) {
+  await fetch('/api/sessions/'+sid, {method:'DELETE'});
+  if (sid === currentSessionId) {
+    chatBox.innerHTML='<div class="empty-hint" style="color:var(--text-secondary);text-align:center;margin-top:28vh;font-size:15px;">发送消息开始对话</div>';
+    confirmArea.innerHTML=''; currentSessionId=null;
+  }
+  loadSessions();
+}
+document.getElementById('btn-new-session').addEventListener('click', async()=>{
+  const res = await fetch('/api/sessions/new',{method:'POST'}); const data = await res.json();
+  currentSessionId = data.session_id;
+  chatBox.innerHTML='<div class="empty-hint" style="color:var(--text-secondary);text-align:center;margin-top:28vh;font-size:15px;">发送消息开始对话</div>';
+  confirmArea.innerHTML=''; clearProcess(); loadSessions();
+  chatInput.focus();
+});
+// 发送消息后刷新会话列表
+const origHandleEvent = handleEvent;
+handleEvent = function(evt) {
+  origHandleEvent(evt);
+  if (evt.type === 'done') loadSessions();
+};
+// ---- 模型切换 ----
+const modelSelect = document.getElementById('model-select');
+async function initModelSelect() {
+  try {
+    const res = await fetch('/api/config'); const cfg = await res.json();
+    const provider = cfg.llm?.provider || 'deepseek';
+    const model = cfg.llm?.[provider]?.model || 'deepseek-chat';
+    const val = provider + '|' + model;
+    for (const opt of modelSelect.options) {
+      if (opt.value === val) { opt.selected = true; break; }
+    }
+  } catch(e) {}
+}
+modelSelect.addEventListener('change', async function() {
+  const [provider, model] = this.value.split('|');
+  try {
+    const res = await fetch('/api/config'); const cfg = await res.json();
+    cfg.llm.provider = provider;
+    if (!cfg.llm[provider]) cfg.llm[provider] = {};
+    cfg.llm[provider].model = model;
+    await fetch('/api/config', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({config: cfg})});
+  } catch(e) {}
+});
+initModelSelect();
+
+// 页面加载时获取会话列表
+loadSessions();
+
+// Skills
+async function loadSkills() {
+  const el=document.getElementById('skills-list');
+  el.innerHTML='<div style="color:var(--text-secondary);">加载中...</div>';
+  try {
+    const res=await fetch('/api/skills'); const data=await res.json();
+    const skills = data.skills || [];
+    if(!skills.length){el.innerHTML='<div style="color:var(--text-secondary);">暂无 Skills，点击上方按钮创建</div>';return;}
+    el.innerHTML=skills.map(s =>
+      '<div class="card" style="display:flex;justify-content:space-between;align-items:start;">' +
+      '<div><div style="font-weight:500;color:var(--accent);margin-bottom:4px;">'+esc(s.name)+'</div>' +
+      '<div style="font-size:12px;color:var(--text-secondary);">'+esc(s.prompt||'').slice(0,80)+'</div>' +
+      (s.tools&&s.tools.length?'<div style="font-size:11px;color:var(--text-secondary);margin-top:4px;">🔧 '+s.tools.join(', ')+'</div>':'') +
+      '</div><div style="display:flex;gap:6px;flex-shrink:0;">' +
+      '<button class="btn btn-ghost" style="padding:4px 10px;font-size:11px;" onclick=\'editSkill('+JSON.stringify(s).replace(/'/g,"\\'")+')\'">编辑</button>' +
+      '<button class="btn btn-ghost" style="padding:4px 10px;font-size:11px;color:#ff3b30;" onclick="deleteSkill(\''+s.id+'\')">删除</button>' +
+      '</div></div>'
+    ).join('');
+  } catch(e){el.innerHTML='<div style="color:#ff3b30;">加载失败</div>';}
+}
+function showSkillEditor(skill) {
+  document.getElementById('skill-editor').style.display='block';
+  document.getElementById('skill-edit-id').value = skill?skill.id:'';
+  document.getElementById('skill-edit-name').value = skill?skill.name:'';
+  document.getElementById('skill-edit-prompt').value = skill?skill.prompt:'';
+  loadToolCheckboxes(skill?skill.tools:[]);
+}
+function hideSkillEditor() { document.getElementById('skill-editor').style.display='none'; }
+function editSkill(s) { showSkillEditor(s); }
+async function loadToolCheckboxes(selected) {
+  selected = selected || [];
+  const el = document.getElementById('skill-tools-checkboxes');
+  try {
+    const res = await fetch('/api/tools'); const data = await res.json();
+    if (!data.tools.length) { el.innerHTML='<span style="font-size:12px;color:var(--text-secondary);">暂无 Tools</span>'; return; }
+    el.innerHTML = data.tools.map(t =>
+      '<label style="display:inline-flex;align-items:center;gap:4px;margin-right:12px;font-size:13px;cursor:pointer;">' +
+      '<input type="checkbox" value="'+t.name+'"'+(selected.includes(t.name)?' checked':'')+' style="accent-color:var(--accent);">' +
+      t.name + '</label>'
+    ).join('');
+  } catch(e) { el.innerHTML=''; }
+}
+async function saveSkill() {
+  const id = document.getElementById('skill-edit-id').value;
+  const name = document.getElementById('skill-edit-name').value.trim();
+  if (!name) return;
+  const prompt = document.getElementById('skill-edit-prompt').value;
+  const tools = [];
+  document.querySelectorAll('#skill-tools-checkboxes input:checked').forEach(cb => tools.push(cb.value));
+  await fetch('/api/skills',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({id,name,prompt,tools})});
+  hideSkillEditor(); loadSkills();
+}
+async function deleteSkill(id) {
+  if (!confirm('确定删除？')) return;
+  await fetch('/api/skills/'+id,{method:'DELETE'}); loadSkills();
+}
+
+// Tools
+async function loadTools() {
+  const el=document.getElementById('tools-list');
+  el.innerHTML='<div style="color:var(--text-secondary);">加载中...</div>';
+  try {
+    const res=await fetch('/api/tools'); const data=await res.json();
+    if(!data.tools.length){el.innerHTML='<div style="color:var(--text-secondary);">暂无 Tools，点击上方按钮创建</div>';return;}
+    el.innerHTML=data.tools.map(t =>
+      '<div class="card" style="display:flex;justify-content:space-between;align-items:start;">' +
+      '<div><div style="font-weight:500;color:#e67e22;margin-bottom:4px;">🔧 '+esc(t.name)+'</div>' +
+      '<div style="font-size:12px;color:var(--text-secondary);">'+esc(t.description||'')+'</div></div>' +
+      '<div style="display:flex;gap:6px;flex-shrink:0;">' +
+      '<button class="btn btn-ghost" style="padding:4px 10px;font-size:11px;" onclick="editTool(\''+t.name+'\')">编辑</button>' +
+      '<button class="btn btn-ghost" style="padding:4px 10px;font-size:11px;color:#ff3b30;" onclick="deleteTool(\''+t.name+'\')">删除</button>' +
+      '</div></div>'
+    ).join('');
+  } catch(e){el.innerHTML='<div style="color:#ff3b30;">加载失败</div>';}
+}
+const TOOL_TEMPLATE = `"""工具描述"""
+import json
+
+TOOL_DEFINITION = {
+    "type": "function",
+    "function": {
+        "name": "my_tool",
+        "description": "工具描述",
+        "parameters": {"type": "object", "properties": {}, "required": []}
+    }
+}
+
+def run(**kwargs):
+    return {"result": "hello"}
+`;
+function showToolEditor(name, code) {
+  document.getElementById('tool-editor').style.display='block';
+  document.getElementById('tool-edit-name').value = name||'';
+  document.getElementById('tool-edit-code').value = code||TOOL_TEMPLATE;
+  document.getElementById('tool-edit-name').disabled = !!name;
+  document.getElementById('tool-save-status').textContent='';
+}
+function hideToolEditor() { document.getElementById('tool-editor').style.display='none'; document.getElementById('tool-edit-name').disabled=false; }
+async function editTool(name) {
+  const res = await fetch('/api/tools'); const data = await res.json();
+  const t = data.tools.find(x=>x.name===name);
+  if (t) showToolEditor(t.name, t.code);
+}
+async function saveTool() {
+  const name = document.getElementById('tool-edit-name').value.trim();
+  const code = document.getElementById('tool-edit-code').value;
+  const status = document.getElementById('tool-save-status');
+  if (!name) { status.textContent='请填写名称'; status.style.color='#ff3b30'; return; }
+  const res = await fetch('/api/tools',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({name,code})});
+  const data = await res.json();
+  if (data.status==='ok') { status.textContent='✓ 已保存'; status.style.color='#34c759'; hideToolEditor(); loadTools(); }
+  else { status.textContent=data.message||'保存失败'; status.style.color='#ff3b30'; }
+}
+async function deleteTool(name) {
+  if (!confirm('确定删除 '+name+'？')) return;
+  await fetch('/api/tools/'+name,{method:'DELETE'}); loadTools();
+}
+
+// MCP
+async function loadMcp() {
+  try { const res=await fetch('/api/mcp'); const data=await res.json();
+    document.getElementById('mcp-json').value=JSON.stringify(data,null,2);
+  } catch(e){}
+}
+document.getElementById('btn-mcp-save').addEventListener('click',async()=>{
+  const status=document.getElementById('mcp-status');
+  try { const config=JSON.parse(document.getElementById('mcp-json').value);
+    await fetch('/api/mcp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({config})});
+    status.textContent='✓ 已保存'; status.style.color='#34c759';
+  } catch(e){status.textContent='JSON 格式错误'; status.style.color='#ff3b30';}
+});
+
+// 设置
+async function loadSettings() {
+  const el=document.getElementById('settings-container');
+  try {
+    const res=await fetch('/api/config'); const cfg=await res.json();
+    const llm=cfg.llm||{}; const v=(x)=>x||'';
+    el.innerHTML='<div style="max-width:480px;">'
+      +'<label style="display:block;margin-bottom:6px;font-size:13px;font-weight:500;color:var(--text-secondary);">模型提供商</label>'
+      +'<select id="cfg-provider" class="input-field" style="margin-bottom:18px;">'
+      +'<option value="qwen"'+(llm.provider==='qwen'?' selected':'')+'>Qwen (通义千问)</option>'
+      +'<option value="deepseek"'+(llm.provider==='deepseek'?' selected':'')+'>DeepSeek</option></select>'
+      +'<label style="display:block;margin-bottom:6px;font-size:13px;font-weight:500;color:var(--text-secondary);">Qwen API Key</label>'
+      +'<input id="cfg-qwen-key" type="password" class="input-field" value="'+v(llm.qwen&&llm.qwen.api_key)+'" style="margin-bottom:18px;">'
+      +'<label style="display:block;margin-bottom:6px;font-size:13px;font-weight:500;color:var(--text-secondary);">Qwen 模型</label>'
+      +'<input id="cfg-qwen-model" class="input-field" value="'+v(llm.qwen&&llm.qwen.model)+'" style="margin-bottom:18px;">'
+      +'<label style="display:block;margin-bottom:6px;font-size:13px;font-weight:500;color:var(--text-secondary);">DeepSeek API Key</label>'
+      +'<input id="cfg-ds-key" type="password" class="input-field" value="'+v(llm.deepseek&&llm.deepseek.api_key)+'" style="margin-bottom:18px;">'
+      +'<label style="display:block;margin-bottom:6px;font-size:13px;font-weight:500;color:var(--text-secondary);">DeepSeek 模型</label>'
+      +'<input id="cfg-ds-model" class="input-field" value="'+v(llm.deepseek&&llm.deepseek.model)+'" style="margin-bottom:18px;">'
+      +'<label style="display:block;margin-bottom:6px;font-size:13px;font-weight:500;color:var(--text-secondary);">系统提示词</label>'
+      +'<textarea id="cfg-prompt" class="input-field" rows="5" style="margin-bottom:18px;resize:vertical;">'+v(cfg.agent&&cfg.agent.system_prompt)+'</textarea>'
+      +'<button id="btn-save-cfg" class="btn btn-primary">保存设置</button>'
+      +'<span id="settings-status" style="margin-left:12px;font-size:13px;color:var(--text-secondary);"></span></div>';
+    document.getElementById('btn-save-cfg').addEventListener('click',saveSettings);
+  } catch(e){el.innerHTML='<div style="color:#ff3b30;">加载失败</div>';}
+}
+async function saveSettings() {
+  const status=document.getElementById('settings-status');
+  const config={
+    llm:{provider:document.getElementById('cfg-provider').value,
+      qwen:{api_key:document.getElementById('cfg-qwen-key').value,base_url:'https://dashscope.aliyuncs.com/compatible-mode/v1',model:document.getElementById('cfg-qwen-model').value},
+      deepseek:{api_key:document.getElementById('cfg-ds-key').value,base_url:'https://api.deepseek.com',model:document.getElementById('cfg-ds-model').value}},
+    agent:{system_prompt:document.getElementById('cfg-prompt').value,max_history:20},
+    server:{host:'127.0.0.1',port:19820}};
+  try {
+    await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({config})});
+    status.textContent='✓ 已保存'; status.style.color='#34c759';
+  } catch(e){status.textContent='保存失败'; status.style.color='#ff3b30';}
+}
+</script>
+</body>
+</html>

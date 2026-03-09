@@ -1,0 +1,14 @@
+version: "3.8"
+
+services:
+  lite-agent:
+    build: .
+    container_name: lite-agent
+    ports:
+      - "19820:19820"
+    volumes:
+      - ./data:/app/data          # SQLite + skills 持久化
+      - ./config.yaml:/app/config.yaml  # 配置文件挂载
+      - ./skills:/app/skills      # 自定义工具持久化
+      - ./mcp.json:/app/mcp.json  # MCP 配置
+    restart: unless-stopped

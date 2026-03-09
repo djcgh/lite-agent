@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+logs/
+*.log
+*.err
+data.db
+data.db-wal
+data.db-shm
+com.lite-agent.plist
+skills_config.json
+# 不要提交你的配置（含密钥），用 config.yaml.example 代替
+# config.yaml

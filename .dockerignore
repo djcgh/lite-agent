@@ -1,0 +1,13 @@
+__pycache__
+*.pyc
+logs/
+data/
+data.db*
+com.lite-agent.plist
+.git
+.gitignore
+README.md
+LICENSE
+Dockerfile
+docker-compose.yml
+.dockerignore
